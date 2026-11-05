@@ -311,6 +311,18 @@ elan_submit_image (FpImageDevice *dev)
 
   assembling_ctx.frame_width = self->frame_width;
   assembling_ctx.frame_height = self->frame_height;
+  if (self->dev_type == ELAN_0C46)
+    {
+      GSList *chosen = g_slist_nth (self->frames, self->num_frames / 2);
+      self->process_frame (chosen->data, &frames);
+      struct fpi_frame *frame = frames->data;
+      img = fp_image_new (self->frame_width, self->frame_height);
+      memcpy ((guchar *) fp_image_get_data (img, NULL), frame->data,
+              self->frame_width * self->frame_height);
+      g_slist_free_full (frames, g_free);
+      fpi_image_device_image_captured (dev, img);
+      return;
+    }
   assembling_ctx.image_width = self->frame_width * 3 / 2;
   g_slist_foreach (raw_frames, (GFunc) self->process_frame, &frames);
   fpi_do_movement_estimation (&assembling_ctx, frames);
@@ -859,7 +871,7 @@ activate_run_state (FpiSsm *ssm, FpDevice *dev)
           self->frame_height++;
           self->raw_frame_height = self->frame_height;
         }
-      if (self->frame_height > ELAN_MAX_FRAME_HEIGHT)
+      if (self->dev_type != ELAN_0C46 && self->frame_height > ELAN_MAX_FRAME_HEIGHT)
         self->frame_height = ELAN_MAX_FRAME_HEIGHT;
       fp_dbg ("sensor dimensions, WxH: %dx%d", self->frame_width,
               self->raw_frame_height);
