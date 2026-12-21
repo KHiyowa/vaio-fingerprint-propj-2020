@@ -552,7 +552,7 @@ capture_run_state (FpiSsm *ssm, FpDevice *dev)
           fpi_image_device_report_finger_status (idev, TRUE);
           elan_run_cmd (ssm, dev, &get_image_cmd, ELAN_CMD_TIMEOUT);
         }
-      else if (self->dev_type == ELAN_0C58 && self->last_read &&
+      else if ((self->dev_type == ELAN_0C58 || self->dev_type == ELAN_0C46) && self->last_read &&
                (self->last_read[0] == 0x00 || self->last_read[0] == 0xaf))
         {
           /* 0x00 - not ready
@@ -561,6 +561,10 @@ capture_run_state (FpiSsm *ssm, FpDevice *dev)
         }
       else
         {
+          if (self->last_read)
+            g_warning ("ELAN pre-scan returned unexpected status 0x%02x", self->last_read[0]);
+          else
+            g_warning ("ELAN pre-scan returned no status");
           /* XXX: The timeout is emulated incorrectly, resulting in a zero byte read. */
           if (fpi_device_emulation_mode_enabled (FP_DEVICE (self)))
             fpi_ssm_mark_completed (ssm);
@@ -747,9 +751,13 @@ calibrate_run_state (FpiSsm *ssm, FpDevice *dev)
       else
         {
           fp_dbg ("calibration failed");
-          fpi_ssm_mark_failed (ssm,
-                               fpi_device_error_new_msg (FP_DEVICE_ERROR_GENERAL,
-                                                         "Calibration failed!"));
+          if (self->dev_type == ELAN_0C46)
+            fpi_ssm_mark_failed (ssm,
+                                 fpi_device_retry_new (FP_DEVICE_RETRY_REMOVE_FINGER));
+          else
+            fpi_ssm_mark_failed (ssm,
+                                 fpi_device_error_new_msg (FP_DEVICE_ERROR_GENERAL,
+                                                           "Calibration failed!"));
         }
       break;
 
@@ -789,7 +797,13 @@ calibrate_complete (FpiSsm *ssm, FpDevice *dev, GError *error)
 
   if (error)
     {
-      fpi_image_device_session_error (FP_IMAGE_DEVICE (dev), error);
+      if (g_error_matches (error, FP_DEVICE_RETRY, FP_DEVICE_RETRY_REMOVE_FINGER))
+        {
+          g_clear_error (&error);
+          fpi_image_device_retry_scan (FP_IMAGE_DEVICE (dev), FP_DEVICE_RETRY_REMOVE_FINGER);
+        }
+      else
+        fpi_image_device_session_error (FP_IMAGE_DEVICE (dev), error);
       elan_stop_capture (FPI_DEVICE_ELAN (dev));
     }
   else

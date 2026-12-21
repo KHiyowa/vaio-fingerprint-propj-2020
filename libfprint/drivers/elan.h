@@ -48,7 +48,7 @@
  * generally prevents calibration from looping indefinitely */
 #define ELAN_DEFAULT_CALIBRATION_ATTEMPTS 10
 #define ELAN_CALIBRATION_ATTEMPTS(dev_type) \
-  ((dev_type) == ELAN_0C58 ? 30 : ELAN_DEFAULT_CALIBRATION_ATTEMPTS)
+  (((dev_type) == ELAN_0C58 || (dev_type) == ELAN_0C46) ? 30 : ELAN_DEFAULT_CALIBRATION_ATTEMPTS)
 
 /* min and max frames in a capture */
 #define ELAN_MIN_FRAMES 7
